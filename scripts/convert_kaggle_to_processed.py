@@ -1,8 +1,8 @@
 """
-Convert the Kaggle 'Indian Agricultural Mandi Prices (2023-2025)' CSV
-into the row-level processed format expected by src/data_prep.py's
-load_clean_daily(): columns Date, Market, Min_Price, Max_Price, Modal_Price
-(one row per market per day; load_clean_daily aggregates it further).
+Convert the Kaggle multi-crop dataset into per-crop processed CSVs
+under data/processed/, one file per crop: <crop>_maharashtra_cleaned.csv
+Matches the row-level shape src/data_prep.py's load_clean_daily() expects:
+Date, Market, Min_Price, Max_Price, Modal_Price
 
 Usage:
     python scripts/convert_kaggle_to_processed.py
@@ -14,10 +14,38 @@ import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 RAW_PATH = BASE_DIR / "raw_data" / "onion_kaggle.csv"
-OUT_PATH = BASE_DIR / "data" / "processed" / "onion_maharashtra_cleaned.csv"
+OUT_DIR = BASE_DIR / "data" / "processed"
 
-COMMODITY = "Onion"
 STATE = "Maharashtra"
+CROPS = ["Onion", "Tomato", "Potato", "Wheat", "Rice"]
+
+
+def convert_crop(df: pd.DataFrame, crop: str) -> int:
+    crop_df = df[(df["Commodity"] == crop) & (df["STATE"] == STATE)].copy()
+    if crop_df.empty:
+        print(f"  Skipping {crop}: no rows found for STATE={STATE!r}")
+        return 0
+
+    crop_df["Date"] = pd.to_datetime(crop_df["Price Date"], format="%m/%d/%Y", errors="coerce")
+    crop_df = crop_df.dropna(subset=["Date"])
+
+    for col in ["Min_Price", "Max_Price", "Modal_Price"]:
+        crop_df[col] = pd.to_numeric(crop_df[col], errors="coerce")
+    crop_df = crop_df.dropna(subset=["Min_Price", "Max_Price", "Modal_Price"])
+
+    out = crop_df[["Date", "Market Name", "Min_Price", "Max_Price", "Modal_Price"]].rename(
+        columns={"Market Name": "Market"}
+    )
+    out = out.sort_values("Date")
+
+    out_path = OUT_DIR / f"{crop.lower()}_maharashtra_cleaned.csv"
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out.to_csv(out_path, index=False)
+
+    print(f"  {crop}: wrote {len(out)} rows -> {out_path.name} "
+          f"({out['Date'].min().date()} to {out['Date'].max().date()}, "
+          f"{out['Market'].nunique()} markets)")
+    return len(out)
 
 
 def main():
@@ -25,36 +53,11 @@ def main():
         raise FileNotFoundError(f"Raw file not found: {RAW_PATH}")
 
     df = pd.read_csv(RAW_PATH)
+    print(f"Loaded raw file: {len(df)} total rows across all crops/states")
+    print(f"Available commodities: {sorted(df['Commodity'].dropna().unique())}")
 
-    df = df[(df["Commodity"] == COMMODITY) & (df["STATE"] == STATE)]
-    if df.empty:
-        raise ValueError(
-            f"No rows found for Commodity={COMMODITY!r}, STATE={STATE!r}. "
-            f"Check exact values in the raw CSV (case sensitivity, spelling)."
-        )
-
-    df["Date"] = pd.to_datetime(df["Price Date"], format="%m/%d/%Y", errors="coerce")
-    before = len(df)
-    df = df.dropna(subset=["Date"])
-    dropped = before - len(df)
-    if dropped:
-        print(f"Warning: dropped {dropped} rows with unparseable dates")
-
-    for col in ["Min_Price", "Max_Price", "Modal_Price"]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-    df = df.dropna(subset=["Min_Price", "Max_Price", "Modal_Price"])
-
-    out = df[["Date", "Market Name", "Min_Price", "Max_Price", "Modal_Price"]].rename(
-        columns={"Market Name": "Market"}
-    )
-    out = out.sort_values("Date")
-
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    out.to_csv(OUT_PATH, index=False)
-
-    print(f"Wrote {len(out)} rows to {OUT_PATH}")
-    print(f"Date range: {out['Date'].min().date()} to {out['Date'].max().date()}")
-    print(f"Distinct markets: {out['Market'].nunique()}")
+    for crop in CROPS:
+        convert_crop(df, crop)
 
 
 if __name__ == "__main__":
