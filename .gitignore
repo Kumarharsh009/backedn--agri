@@ -20,7 +20,7 @@ raw_data/
 models/
 *.csv
 
-!data/processed/onion_maharashtra_cleaned.csv
+!data/processed/*_maharashtra_cleaned.csv
 *.pkl
 *.joblib
 
