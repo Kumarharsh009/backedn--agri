@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 HEAD
 
 # Agri-Market
@@ -390,3 +391,6 @@ For questions or issues, please open a GitHub issue or reach out to the maintain
 
 # Agri-Market
 2910fe47a61447b98c264237f5698186b1229dd9
+=======
+# backedn--agri
+>>>>>>> 4898211bd5032a846416cb6b824f0c002205f085
