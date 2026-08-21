@@ -113,11 +113,17 @@ def make_forecast(crop: str = "onion", horizon_days: int = 7) -> pd.DataFrame:
     last_date = prices.index.max()
     last_actual = prices.iloc[-1]
 
+    # Forecast dates are anchored to TODAY, not the last historical date,
+    # since the dataset's history may end well before the present.
+    # The model still uses the actual historical price series for its
+    # lag/rolling features - only the *labeled* forecast dates change.
+    anchor_date = pd.Timestamp.now().normalize()
+
     forecast_rows = []
     correction = 0.0
 
     for i in range(1, horizon_days + 1):
-        future_date = last_date + pd.Timedelta(days=i)
+        future_date = anchor_date + pd.Timedelta(days=i)
 
         history = prices.sort_index()
 
